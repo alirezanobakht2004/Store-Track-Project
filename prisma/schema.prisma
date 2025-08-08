@@ -1,0 +1,105 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum OrderStatus {
+  PENDING
+  SHIPPED
+  CANCELED
+}
+
+enum InventoryType {
+  IN
+  OUT
+}
+
+enum AlertDelivery {
+  NONE
+  EMAIL
+  WEBHOOK
+}
+
+model Product {
+  id         String   @id @default(uuid())
+  name       String
+  sku        String?  @unique
+  category   String
+  priceCents Int
+  stock      Int      @default(0)
+  minStock   Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  orderItems            OrderItem[]
+  inventoryTransactions InventoryTransaction[]
+  alerts                LowStockAlert[]
+
+  @@index([name])
+  @@index([category])
+}
+
+model Order {
+  id         String      @id @default(uuid())
+  status     OrderStatus @default(PENDING)
+  totalCents Int         @default(0)
+  customerName String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  items       OrderItem[]
+  transactions InventoryTransaction[] @relation("OrderTransactions")
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id                String @id @default(uuid())
+  orderId           String
+  productId         String
+  quantity          Int
+  priceCentsAtOrder Int
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model InventoryTransaction {
+  id             String        @id @default(uuid())
+  productId      String
+  type           InventoryType
+  quantity       Int
+  note           String?
+  createdAt      DateTime      @default(now())
+  relatedOrderId String?
+
+  product Product @relation(fields: [productId], references: [id])
+  order   Order?  @relation("OrderTransactions", fields: [relatedOrderId], references: [id])
+
+  @@index([productId, createdAt])
+  @@index([type])
+  @@index([relatedOrderId])
+}
+
+model LowStockAlert {
+  id                 String   @id @default(uuid())
+  productId          String
+  triggeredAt        DateTime @default(now())
+  resolvedAt         DateTime?
+  thresholdAtTrigger Int
+  stockAtTrigger     Int
+  delivery           AlertDelivery @default(NONE)
+  sent               Boolean  @default(false)
+
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([productId, triggeredAt])
+}
